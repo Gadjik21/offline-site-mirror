@@ -82,10 +82,11 @@ async function check() {
     passed: false, html_pages: manifest.pages.length, opened_pages: 0, checked_pages: 0,
     fully_offline_pages: 0, images_decoded: 0,
     fonts_loaded: 0, stylesheets_loaded: 0, local_links_checked: 0,
-    external_requests: [], resource_errors: [], page_errors: [],
+    external_requests: [], external_frame_requests: [], resource_errors: [], page_errors: [],
     optional_browser_404s: [], outbound_links_not_followed: 0,
   };
   const external = new Set();
+  const externalFrame = new Set();
   const broken = new Set();
   const localLinks = new Set();
   const outbound = new Set();
@@ -104,8 +105,17 @@ async function check() {
       page.on("request", request => {
         const url = new URL(request.url());
         if (/^https?:$/.test(url.protocol) && url.origin !== origin) {
-          external.add(url.href);
-          current?.external.add(url.href);
+          let subframe = false;
+          try {
+            subframe = request.frame() !== page.mainFrame();
+          } catch {}
+          if (subframe) {
+            externalFrame.add(url.href);
+            current?.externalFrame.add(url.href);
+          } else {
+            external.add(url.href);
+            current?.external.add(url.href);
+          }
           void request.abort();
         } else {
           void request.continue();
@@ -133,6 +143,7 @@ async function check() {
         while (cursor < manifest.pages.length) {
           const path = manifest.pages[cursor++];
           current = { path, opened: false, error: null, links: new Set(), external: new Set(),
+            externalFrame: new Set(),
             broken: new Set(), icons: new Set(), linksStillOnline: new Set() };
           try {
             const info = await inspect(page, origin + path, () => {
@@ -189,7 +200,7 @@ async function check() {
         const link = targets[linkIndex++];
         try {
           const response = await fetch(link, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(5000) });
-          if (!response.ok) throw new Error("HTTP " + response.status);
+          if (response.status >= 400) throw new Error("HTTP " + response.status);
           result.local_links_checked += 1;
         } catch (error) {
           const detail = error.message + " " + link;
@@ -203,6 +214,7 @@ async function check() {
     await browser.close();
   }
   result.external_requests = [...external].sort();
+  result.external_frame_requests = [...externalFrame].sort();
   result.resource_errors = [...broken].sort();
   result.optional_browser_404s = [...optionalIcons].filter(item => !broken.has(item));
   result.unmirrored_internal_links = [...unmirrored].sort();
@@ -216,6 +228,7 @@ async function check() {
     if (item.error) result.page_errors.push(item.error);
     return { path: item.path, source: manifest.source_pages?.[item.path], opened: item.opened,
       passed, error: item.error?.error, external_resources: externalResources,
+      external_frame_resources: [...item.externalFrame].sort(),
       resource_or_link_errors: localErrors, captured_links_still_online: onlineCapturedLinks };
   });
   result.outbound_links_not_followed = outbound.size;

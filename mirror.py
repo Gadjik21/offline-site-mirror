@@ -142,7 +142,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("site.zip"))
     args = parser.parse_args()
     try:
-        seed = address(args.url if args.url is not None else input("Какой сайт скопировать? / Website URL: "))
+        seed = address(args.url if args.url is not None else input("Website URL: "))
         expected = []
         if args.expected:
             for line in args.expected.read_text(encoding="utf-8-sig").splitlines():

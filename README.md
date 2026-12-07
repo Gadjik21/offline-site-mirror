@@ -33,7 +33,7 @@ On Windows use py -3 -m http.server 8000 --bind 127.0.0.1. Open http://127.0.0.1
 
 ## Verification and scope
 
-A second Docker container extracts the ZIP and opens each exported page in Chromium with external networking disabled. The report records loaded images, fonts and stylesheets, local links, failed resources, external requests and stage timings. Add --expected to verify that known pages are all present. The report separates discovered pages, sitemap URLs that were missed, pages that opened, pages that fully passed offline, and internal links that still lead online.
+A second Docker container extracts the ZIP and opens each exported page in Chromium with external networking disabled. The report records loaded images, fonts and stylesheets, local links, failed resources, external requests and stage timings. Requests made inside an iframe snapshot are recorded separately in `external_frame_requests` and do not fail the run: embedded third-party widgets (video players, maps, forms) always need their own origin, while the page itself stays offline. HTML documents captured from extensionless URLs are saved as `.html` so static servers show them instead of downloading. Add --expected to verify that known pages are all present. The report separates discovered pages, sitemap URLs that were missed, pages that opened, pages that fully passed offline, and internal links that still lead online.
 
 A failed run returns a nonzero status. See site.failure.qa.json and the Browsertrix log. The tool publishes site.zip and site.qa.json only after successful offline verification. If an incomplete ZIP was produced, it is written as site.partial.zip for diagnosis.
 
@@ -65,4 +65,4 @@ From the source directory on macOS or Linux, run:
 
     docker run --rm --network none --shm-size 1g --mount "type=bind,source=$PWD,target=/mirror-tool,readonly" --entrypoint python3 webrecorder/browsertrix-crawler:1.15.4 /mirror-tool/tests/fixture.py /tmp
 
-Repeat the test with --shallow after /tmp to verify that the one-hop crawl omits deeper pages and sites outside the scope. The full fixture captures a small site with two query variants, local navigation, a recorded fetch, and a gallery. It then verifies the ZIP with the origin stopped and checks that removing a required image fails verification.
+Repeat the test with --shallow after /tmp to verify that the one-hop crawl omits deeper pages and sites outside the scope. The full fixture captures a small site with two query variants, local navigation, a recorded fetch, an embedded frame, and a gallery. It then verifies the ZIP with the origin stopped and checks that removing a required image fails verification.

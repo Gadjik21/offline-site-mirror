@@ -414,6 +414,46 @@ class Page(HTMLParser):
         self.parts.append(f"<?{data}>")
 
 
+def fix_bin_suffixes(site, mapping):
+    """Rename HTML assets saved as .bin, which static servers send as octet-stream.
+
+    Assets are named from the URL, so an extensionless iframe target such as
+    /careers ends up as .bin and the browser downloads the page instead of
+    showing it. References and url-map are updated to the new name.
+    """
+    renames = {}
+    for path in site.rglob("*.bin"):
+        with path.open("rb") as handle:
+            head = handle.read(1024).lower()
+        if b"<!doctype html" not in head and b"<html" not in head:
+            continue
+        target = path.with_suffix(".html")
+        n = 1
+        while target.exists():
+            target = path.with_name(f"{path.stem}-{n}.html")
+            n += 1
+        path.rename(target)
+        renames[path] = target
+    if not renames:
+        return 0
+    index = {"/" + old.relative_to(site).as_posix(): "/" + new.relative_to(site).as_posix()
+             for old, new in renames.items()}
+    for key, value in list(mapping.items()):
+        head = value.split("?", 1)[0]
+        if head in index:
+            mapping[key] = index[head] + value[len(head):]
+    for file in site.rglob("*"):
+        if not file.is_file() or file.suffix not in {".html", ".css", ".js", ".json"}:
+            continue
+        text = file.read_text(encoding="utf-8", errors="surrogateescape")
+        fixed = text
+        for old, new in index.items():
+            fixed = fixed.replace(old + '"', new + '"').replace(old + "'", new + "'")
+        if fixed != text:
+            file.write_text(fixed, encoding="utf-8", errors="surrogateescape")
+    return len(renames)
+
+
 def export(archive, work, config):
     bodies = work / "bodies"
     bodies.mkdir()
@@ -486,6 +526,8 @@ def export(archive, work, config):
                 destination.write_text(edited, encoding="utf-8")
         else:
             shutil.copyfile(record[2], destination)
+
+    manifest["bin_fixed"] = fix_bin_suffixes(site, mapping)
 
     if not (site / "index.html").exists():
         entry = escape(manifest["entry"], quote=True)

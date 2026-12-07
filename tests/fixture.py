@@ -150,6 +150,8 @@ def run(output, shallow=False):
             first = mapping[origin + "/photo.svg?v=one"]
             second = mapping[origin + "/photo.svg?v=two"]
             assert first != second
+            embed = next(path for url, path in mapping.items() if url.startswith(origin + "/embed/"))
+            assert embed.split("?", 1)[0].endswith(".html"), embed
             archive.extractall(work / "offline")
         handler = partial(SimpleHTTPRequestHandler, directory=str(work / "offline"))
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
